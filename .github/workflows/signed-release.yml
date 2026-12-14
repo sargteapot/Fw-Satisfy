@@ -1,0 +1,78 @@
+name: Signed FW Satisfy
+on:
+  push:
+    branches: [main]
+    paths: ['release/candidate-request.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fw-satisfy-signing
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Version
+        run: |
+          echo "CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "VERSION=0.1.$((GITHUB_RUN_NUMBER - 1))-alpha" >> "$GITHUB_ENV"
+      - name: Locate Android SDK and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          if [ ! -f "$sdk/platforms/android-35/android.jar" ] || [ ! -x "$sdk/build-tools/35.0.0/apksigner" ]; then
+            manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            if [ ! -x "$manager" ]; then manager=$(find "$sdk/cmdline-tools" -path '*/bin/sdkmanager' -type f | sort -V | tail -n 1); fi
+            test -x "$manager"
+            "$manager" --sdk_root="$sdk" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+      - name: Build and test
+        run: gradle --no-daemon -PfwBuild="$CODE" -PfwVersion="$VERSION" :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+      - name: Sign and verify
+        env:
+          KEYSTORE: ${{ secrets.FW_SATISFY_KEYSTORE_B64 }}
+          PASSWORD: ${{ secrets.FW_SATISFY_KEY_PASSWORD }}
+          PIN: ${{ vars.FW_SATISFY_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$KEYSTORE"; test -n "$PASSWORD"
+          [[ "$PIN" =~ ^[a-f0-9]{64}$ ]]
+          key="$RUNNER_TEMP/fw-satisfy.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$key"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          out="$RUNNER_TEMP/fw-satisfy"
+          mkdir -p "$out"
+          apk="$out/FW-Satisfy-$CODE.apk"
+          "$tools/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias fw-satisfy --ks-pass env:PASSWORD --key-pass env:PASSWORD --out "$apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/cert.txt"
+          grep -Fx "Signer #1 certificate SHA-256 digest: $PIN" "$RUNNER_TEMP/cert.txt"
+          test "$(grep -c 'certificate SHA-256 digest:' "$RUNNER_TEMP/cert.txt")" = 1
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='nz.co.fordwalls.fwsatisfy' versionCode='$CODE' versionName='$VERSION'" "$RUNNER_TEMP/badging.txt"
+          ! grep -q application-debuggable "$RUNNER_TEMP/badging.txt"
+          (cd "$out"; sha256sum "FW-Satisfy-$CODE.apk" > "FW-Satisfy-$CODE.apk.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-satisfy-candidate
+          path: ${{ runner.temp }}/fw-satisfy/
+          if-no-files-found: error

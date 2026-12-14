@@ -6,6 +6,12 @@ import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.view.*;
 import android.widget.*;
+import android.media.AudioAttributes;
+import android.media.SoundPool;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.*;
 
 public class MainActivity extends Activity {
@@ -14,12 +20,17 @@ public class MainActivity extends Activity {
     private static final String[] SYMBOLS={"●","◆","▲","■"}, NAMES={"Rose","Mint","Blue","Lilac"};
     private LinearLayout root;
     private String screen="home";
-    private boolean haptics;
+    private boolean haptics, sound;
+    private SoundPool sounds;
+    private int chimeId;
+    private boolean soundReady;
     private final Random random=new Random();
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         haptics=getPreferences(MODE_PRIVATE).getBoolean("haptics",true);
+        sound=getPreferences(MODE_PRIVATE).getBoolean("sound",false);
+        if(sound) prepareSound();
         String selected=state==null?"home":state.getString("screen","home");
         open(selected);
     }
@@ -31,7 +42,23 @@ public class MainActivity extends Activity {
     private TextView button(String s,int color,int foreground,Runnable action){
         TextView t=label(s,17,foreground);t.setGravity(Gravity.CENTER);t.setMinHeight(dp(48));t.setPadding(dp(12),dp(10),dp(12),dp(10));t.setBackground(bg(color,18));t.setClickable(true);t.setFocusable(true);t.setOnClickListener(v->action.run());return t;
     }
-    private void pulse(View v){if(haptics)v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);}
+    private void pulse(View v){if(haptics)v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);if(sound&&soundReady&&sounds!=null)sounds.play(chimeId,.35f,.35f,1,0,1f);}
+    private void prepareSound(){
+        if(sounds!=null)return;
+        try {
+            int rate=22050, n=rate/5;
+            ByteBuffer data=ByteBuffer.allocate(44+n*2).order(ByteOrder.LITTLE_ENDIAN);
+            data.put(new byte[]{82,73,70,70}).putInt(36+n*2).put(new byte[]{87,65,86,69,102,109,116,32}).putInt(16).putShort((short)1).putShort((short)1).putInt(rate).putInt(rate*2).putShort((short)2).putShort((short)16).put(new byte[]{100,97,116,97}).putInt(n*2);
+            for(int i=0;i<n;i++){double t=i/(double)rate;double env=Math.min(1,i/180.0)*Math.pow(1-i/(double)n,3);double wave=.8*Math.sin(2*Math.PI*523.25*t)+.2*Math.sin(2*Math.PI*783.99*t);data.putShort((short)(wave*env*9000));}
+            File clip=new File(getCacheDir(),"gentle-chime.wav");
+            try(FileOutputStream out=new FileOutputStream(clip)){out.write(data.array());}
+            sounds=new SoundPool.Builder().setMaxStreams(2).setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()).build();
+            sounds.setOnLoadCompleteListener((pool,id,status)->{if(pool==sounds&&status==0&&id==chimeId)soundReady=true;});
+            chimeId=sounds.load(clip.getAbsolutePath(),1);
+        }catch(java.io.IOException|RuntimeException e){if(sounds!=null)sounds.release();sounds=null;soundReady=false;}
+    }
+    @Override protected void onPause(){if(sounds!=null)sounds.autoPause();super.onPause();}
+    @Override protected void onDestroy(){if(sounds!=null){sounds.release();sounds=null;}super.onDestroy();}
     private void base(String title,String subtitle){
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);
         root.setOnApplyWindowInsetsListener((v,i)->{
@@ -48,11 +75,11 @@ public class MainActivity extends Activity {
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));return content;
     }
-    private void open(String s){switch(s){case "bubble":bubble();break;case "sort":sort();break;case "clean":clean();break;case "water":water();break;default:home();}}
+    private void open(String s){switch(s){case "bubble":bubble();break;case "sort":sort();break;case "clean":clean();break;case "water":water();break;case "sand":sand();break;default:home();}}
     private void home(){
         screen="home";base("FW Satisfy","A little space to unwind. Play at your own pace.");
         LinearLayout list=scrolling();
-        String[][] items={{"Bubble Pop","Soft colours, little pops","bubble"},{"Colour Sort","Find a home for every shape","sort"},{"Clean Sweep","Brush away the dust","clean"},{"Zen Ripples","Make gentle waves on still water","water"}};
+        String[][] items={{"Bubble Pop","Soft colours, little pops","bubble"},{"Colour Sort","Find a home for every shape","sort"},{"Clean Sweep","Brush away the dust","clean"},{"Zen Ripples","Make gentle waves on still water","water"},{"Sand Garden","Rake patterns in soft sand","sand"}};
         for(String[] item:items){
             LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(18),dp(16),dp(18),dp(16));card.setBackground(bg(PANEL,22));
             TextView name=label(item[0],22,MINT);name.setTypeface(null,Typeface.BOLD);card.addView(name);card.addView(label(item[1],15,MUTED));
@@ -60,6 +87,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(12);list.addView(card,p);
         }
         footer("Haptics: "+(haptics?"On":"Off"),()->{haptics=!haptics;getPreferences(MODE_PRIVATE).edit().putBoolean("haptics",haptics).apply();home();});
+        footer("Sound: "+(sound?"On":"Off"),()->{sound=!sound;getPreferences(MODE_PRIVATE).edit().putBoolean("sound",sound).apply();if(sound){prepareSound();pulse(root);}else if(sounds!=null){sounds.release();sounds=null;soundReady=false;}home();});
     }
     private void bubble(){
         screen="bubble";base("Bubble Pop","Tap any bubble. There's no wrong order.");
@@ -129,6 +157,21 @@ public class MainActivity extends Activity {
             }else if(e.getActionMasked()==MotionEvent.ACTION_UP){performClick();return true;}else return true;
             status.setText(count==252?"Spotless. Enjoy the moment.":(count*100/252)+"% clean");invalidate();return true;
         }
+        @Override public boolean performClick(){super.performClick();return true;}
+    }
+    private void sand(){
+        screen="sand";base("Sand Garden","Draw slowly to rake soft patterns. Start again whenever you like.");
+        SandView garden=new SandView();root.addView(garden,new LinearLayout.LayoutParams(-1,0,1));footer("Smooth the sand",garden::reset);
+    }
+    private class SandView extends View {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private Bitmap marks;private Canvas surface;private float lastX,lastY;private int pointer=-1;
+        SandView(){super(MainActivity.this);setContentDescription("Sand garden. Drag to rake patterns.");setFocusable(true);}
+        @Override protected void onSizeChanged(int w,int h,int ow,int oh){super.onSizeChanged(w,h,ow,oh);if(w<=0||h<=0)return;marks=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);surface=new Canvas(marks);reset();}
+        void reset(){if(marks!=null){marks.eraseColor(0xffd8c3a5);paint.setStyle(Paint.Style.FILL);paint.setColor(0xffc7af90);Random grain=new Random(19);for(int i=0;i<Math.min(6000,getWidth()*getHeight()/180);i++){surface.drawCircle(grain.nextFloat()*getWidth(),grain.nextFloat()*getHeight(),Math.max(.5f,dp(1)*.45f),paint);}}invalidate();}
+        @Override protected void onDraw(Canvas c){super.onDraw(c);if(marks!=null)c.drawBitmap(marks,0,0,null);}
+        void rake(float x,float y){if(surface==null)return;float dx=x-lastX,dy=y-lastY;float len=(float)Math.hypot(dx,dy);if(len<1)return;float nx=-dy/len,ny=dx/len;paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(dp(2));for(int i=-2;i<=2;i++){float ox=nx*i*dp(5),oy=ny*i*dp(5);paint.setColor(0xffad9475);surface.drawLine(lastX+ox,lastY+oy,x+ox,y+oy,paint);paint.setColor(0xfff1dfbd);surface.drawLine(lastX+ox+nx*dp(2),lastY+oy+ny*dp(2),x+ox+nx*dp(2),y+oy+ny*dp(2),paint);}lastX=x;lastY=y;invalidate();}
+        @Override public boolean onTouchEvent(MotionEvent e){switch(e.getActionMasked()){case MotionEvent.ACTION_DOWN:pointer=e.getPointerId(0);lastX=e.getX();lastY=e.getY();pulse(this);return true;case MotionEvent.ACTION_MOVE:int p=e.findPointerIndex(pointer);if(p>=0){for(int i=0;i<e.getHistorySize();i++)rake(e.getHistoricalX(p,i),e.getHistoricalY(p,i));rake(e.getX(p),e.getY(p));}return true;case MotionEvent.ACTION_POINTER_UP:if(e.getPointerId(e.getActionIndex())==pointer)pointer=-1;return true;case MotionEvent.ACTION_UP:performClick();pointer=-1;return true;case MotionEvent.ACTION_CANCEL:pointer=-1;return true;default:return true;}}
         @Override public boolean performClick(){super.performClick();return true;}
     }
     private void water(){
