@@ -20,6 +20,7 @@ public class MainActivity extends Activity {
     private static final String[] SYMBOLS={"●","◆","▲","■"}, NAMES={"Rose","Mint","Blue","Lilac"};
     private LinearLayout root;
     private ZenMachineView zenMachine;
+    private Runnable exitZenWatch;
     private String screen="home";
     private boolean haptics, sound;
     private SoundPool sounds;
@@ -36,7 +37,7 @@ public class MainActivity extends Activity {
         open(selected);
     }
     @Override public void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("screen",screen);}
-    @Override public void onBackPressed(){if(!screen.equals("home"))home();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(exitZenWatch!=null){exitZenWatch.run();return;}if(!screen.equals("home"))home();else super.onBackPressed();}
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private GradientDrawable bg(int color,float radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private TextView label(String s,float size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);return t;}
@@ -67,7 +68,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();if(zenMachine!=null)zenMachine.setHostActive(true);if(sounds!=null)sounds.autoResume();}
     @Override protected void onDestroy(){if(sounds!=null){sounds.release();sounds=null;}super.onDestroy();}
     private void base(String title,String subtitle){
-        if(zenMachine!=null){zenMachine.setHostActive(false);zenMachine=null;}
+        if(zenMachine!=null){zenMachine.setHostActive(false);zenMachine.setKeepScreenOn(false);zenMachine=null;}exitZenWatch=null;
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);
         root.setOnApplyWindowInsetsListener((v,i)->{
             v.setPadding(dp(20)+i.getSystemWindowInsetLeft(),dp(16)+i.getSystemWindowInsetTop(),dp(20)+i.getSystemWindowInsetRight(),dp(16)+i.getSystemWindowInsetBottom());return i;
@@ -196,8 +197,9 @@ public class MainActivity extends Activity {
     private void zen(){
         screen="zen";base("Zen Machine","One side draws, the other smooths. Make marks or simply watch.");
         final android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
-        final ZenMachineView machine=new ZenMachineView(this,prefs.getInt("zen_pattern",0),prefs.getInt("zen_speed",1),prefs.getBoolean("zen_arm",true));
+        final ZenMachineView machine=new ZenMachineView(this,prefs.getInt("zen_pattern",0),prefs.getInt("zen_speed",1),prefs.getBoolean("zen_arm",true),prefs.getInt("zen_palette",0),prefs.getInt("zen_rake",1));
         zenMachine=machine;
+        ArrayList<View> headings=new ArrayList<>();for(int i=0;i<root.getChildCount();i++)headings.add(root.getChildAt(i));
         root.addView(machine,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.VERTICAL);
         LinearLayout first=new LinearLayout(this);first.setGravity(Gravity.CENTER_VERTICAL);
@@ -212,12 +214,34 @@ public class MainActivity extends Activity {
         TextView arm=button(machine.showsArm()?"Hide arm":"Show arm",PANEL,TEXT,()->{});
         arm.setOnClickListener(v->{machine.toggleArm();arm.setText(machine.showsArm()?"Hide arm":"Show arm");prefs.edit().putBoolean("zen_arm",machine.showsArm()).apply();});
         zenControl(second,pause);zenControl(second,arm);zenControl(second,button("Clear",PANEL,TEXT,machine::reset));controls.addView(second);
+        LinearLayout third=new LinearLayout(this);
+        zenControl(third,button("Table settings",PANEL,TEXT,()->{
+            LinearLayout options=new LinearLayout(this);options.setOrientation(LinearLayout.VERTICAL);options.setPadding(dp(20),dp(10),dp(20),dp(10));
+            options.addView(label("Sand colour",16,TEXT));
+            RadioGroup sandChoices=new RadioGroup(this);
+            for(int i=0;i<ZenMachineView.PALETTES.length;i++){RadioButton option=new RadioButton(this);option.setId(View.generateViewId());option.setText(ZenMachineView.PALETTES[i]);option.setTag(i);sandChoices.addView(option);if(i==machine.palette())sandChoices.check(option.getId());}
+            sandChoices.setOnCheckedChangeListener((group,id)->{View choice=group.findViewById(id);if(choice!=null){int value=(Integer)choice.getTag();machine.setPalette(value);prefs.edit().putInt("zen_palette",value).apply();}});
+            options.addView(sandChoices);options.addView(label("Rake spacing",16,TEXT));
+            RadioGroup rakeChoices=new RadioGroup(this);
+            for(int i=0;i<ZenMachineView.RAKES.length;i++){RadioButton option=new RadioButton(this);option.setId(View.generateViewId());option.setText(ZenMachineView.RAKES[i]);option.setTag(i);rakeChoices.addView(option);if(i==machine.rake())rakeChoices.check(option.getId());}
+            rakeChoices.setOnCheckedChangeListener((group,id)->{View choice=group.findViewById(id);if(choice!=null){int value=(Integer)choice.getTag();machine.setRake(value);prefs.edit().putInt("zen_rake",value).apply();}});
+            options.addView(rakeChoices);ScrollView scroller=new ScrollView(this);scroller.addView(options);
+            new android.app.AlertDialog.Builder(this).setTitle("Make it yours").setView(scroller).setPositiveButton("Done",null).show();
+        }));
+        TextView watch=button("Watch",PANEL,TEXT,()->{});zenControl(third,watch);controls.addView(third);
+        final View controlsContainer;
         // In landscape put controls beside the table so the circular play area keeps its height.
         if(getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE){
             root.removeView(machine);LinearLayout horizontal=new LinearLayout(this);
             horizontal.setGravity(Gravity.CENTER_VERTICAL);horizontal.addView(machine,new LinearLayout.LayoutParams(0,-1,1));
-            LinearLayout.LayoutParams side=new LinearLayout.LayoutParams(dp(270),-2);side.leftMargin=dp(8);horizontal.addView(controls,side);root.addView(horizontal,new LinearLayout.LayoutParams(-1,0,1));
-        }else root.addView(controls);
+            ScrollView sideScroll=new ScrollView(this);sideScroll.addView(controls);sideScroll.setFillViewport(false);
+            LinearLayout.LayoutParams side=new LinearLayout.LayoutParams(dp(270),-1);side.leftMargin=dp(8);horizontal.addView(sideScroll,side);root.addView(horizontal,new LinearLayout.LayoutParams(-1,0,1));controlsContainer=sideScroll;
+        }else {root.addView(controls);controlsContainer=controls;}
+        TextView leave=button("Show controls",PANEL,TEXT,()->{});leave.setTextSize(13);leave.setVisibility(View.GONE);
+        LinearLayout.LayoutParams leaveParams=new LinearLayout.LayoutParams(dp(150),dp(48));leaveParams.gravity=Gravity.CENTER;root.addView(leave,leaveParams);
+        final Runnable restore=()->{for(View view:headings)view.setVisibility(View.VISIBLE);controlsContainer.setVisibility(View.VISIBLE);leave.setVisibility(View.GONE);machine.setKeepScreenOn(false);exitZenWatch=null;};
+        leave.setOnClickListener(v->restore.run());
+        watch.setOnClickListener(v->{for(View view:headings)view.setVisibility(View.GONE);controlsContainer.setVisibility(View.GONE);leave.setVisibility(View.VISIBLE);machine.setKeepScreenOn(true);exitZenWatch=restore;});
     }
     private void zenControl(LinearLayout row,TextView control){
         control.setTextSize(13);control.setPadding(dp(6),dp(5),dp(6),dp(5));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);p.setMargins(dp(3),dp(4),dp(3),0);row.addView(control,p);
