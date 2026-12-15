@@ -121,28 +121,80 @@ public class MainActivity extends Activity {
         }footer("Fresh bubbles",this::bubble);
     }
     private void sort(){
-        screen="sort";base("Colour Sort","Choose a shape, then tap its matching home.");
-        LinearLayout content=scrolling();TextView message=label("Pick any shape",16,MINT);content.addView(message);
+        screen="sort";base("Colour Sort","Drag each piece home, or tap a piece and its matching tray.");
+        TextView message=label("Pick any piece",15,MINT);root.addView(message);
+        boolean landscape=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        LinearLayout area=new LinearLayout(this);area.setOrientation(landscape?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+        root.addView(area,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout pieces=new LinearLayout(this);pieces.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout trays=new LinearLayout(this);trays.setOrientation(LinearLayout.VERTICAL);
+        area.addView(pieces,landscape?new LinearLayout.LayoutParams(0,-1,1.3f):new LinearLayout.LayoutParams(-1,0,2f));
+        area.addView(trays,landscape?new LinearLayout.LayoutParams(0,-1,1f):new LinearLayout.LayoutParams(-1,0,1.15f));
         final TextView[] selected={null};final int[] placed={0};int[] counts=new int[4];
         ArrayList<Integer> pool=new ArrayList<>();for(int c=0;c<4;c++)for(int i=0;i<4;i++)pool.add(c);Collections.shuffle(pool,random);
-        for(int r=0;r<4;r++){
-            LinearLayout row=new LinearLayout(this);
-            for(int col=0;col<4;col++){
-                final int k=pool.get(r*4+col);
-                TextView tile=label(SYMBOLS[k],29,COLORS[k]);tile.setGravity(Gravity.CENTER);tile.setBackground(bg(PANEL,18));tile.setTag(k);tile.setContentDescription(NAMES[k]+" "+SYMBOLS[k]);tile.setClickable(true);tile.setFocusable(true);
-                tile.setOnClickListener(v->{if(!tile.isEnabled())return;if(selected[0]!=null)selected[0].setBackground(bg(PANEL,18));selected[0]=tile;tile.setBackground(bg(0xff40576a,18));message.setText("Selected: "+NAMES[k]);pulse(v);});
-                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(54),1);p.setMargins(dp(4),dp(4),dp(4),dp(4));row.addView(tile,p);
-            }content.addView(row);
+        int columns=4,rows=16/columns;
+        for(int r=0;r<rows;r++){
+            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER);
+            pieces.addView(row,new LinearLayout.LayoutParams(-1,0,1));
+            for(int col=0;col<columns;col++){
+                final int k=pool.get(r*columns+col);
+                TextView tile=label(SYMBOLS[k],landscape?22:29,COLORS[k]);tile.setGravity(Gravity.CENTER);tile.setBackground(sortPiece(k,false));tile.setTag(k);tile.setContentDescription(NAMES[k]+" piece");tile.setClickable(true);tile.setFocusable(true);
+                tile.setOnClickListener(v->{if(!tile.isEnabled())return;if(selected[0]!=null&&selected[0].isEnabled())selected[0].setBackground(sortPiece((Integer)selected[0].getTag(),false));selected[0]=tile;tile.setBackground(sortPiece(k,true));message.setText("Selected: "+NAMES[k]);pulse(v);});
+                tile.setOnTouchListener(new View.OnTouchListener(){
+                    float downX,downY;boolean dragging;
+                    @Override public boolean onTouch(View v,MotionEvent e){
+                        if(!tile.isEnabled())return false;
+                        switch(e.getActionMasked()){
+                            case MotionEvent.ACTION_DOWN:downX=e.getX();downY=e.getY();dragging=false;return false;
+                            case MotionEvent.ACTION_MOVE:
+                                if(!dragging&&Math.hypot(e.getX()-downX,e.getY()-downY)>ViewConfiguration.get(MainActivity.this).getScaledTouchSlop()){
+                                    dragging=tile.startDragAndDrop(android.content.ClipData.newPlainText("shape","local"),new View.DragShadowBuilder(tile),tile,0);
+                                    if(dragging){tile.setPressed(false);tile.cancelPendingInputEvents();tile.setAlpha(.4f);return true;}
+                                }return dragging;
+                            case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:return dragging;
+                            default:return dragging;
+                        }
+                    }
+                });
+                tile.setOnDragListener((v,event)->{if(event.getAction()==DragEvent.ACTION_DRAG_STARTED)return event.getLocalState()==tile;if(event.getAction()==DragEvent.ACTION_DRAG_ENDED){tile.setAlpha(1f);return true;}return true;});
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);p.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(tile,p);
+            }
         }
         for(int r=0;r<2;r++){
-            LinearLayout row=new LinearLayout(this);
+            LinearLayout row=new LinearLayout(this);trays.addView(row,new LinearLayout.LayoutParams(-1,0,1));
             for(int c=0;c<2;c++){
                 final int k=r*2+c;
-                TextView bin=label(SYMBOLS[k]+"  "+NAMES[k]+"  0/4",15,COLORS[k]);bin.setGravity(Gravity.CENTER);bin.setBackground(bg(PANEL,18));bin.setMinHeight(dp(48));bin.setClickable(true);bin.setFocusable(true);
-                bin.setOnClickListener(v->{TextView t=selected[0];if(t==null){message.setText("Choose a shape first.");return;}if((Integer)t.getTag()!=k){message.setText("Try the "+NAMES[(Integer)t.getTag()]+" home.");return;}t.setEnabled(false);t.setText("·");t.setTextColor(MUTED);t.setContentDescription("Sorted");t.setBackground(bg(PANEL,18));selected[0]=null;counts[k]++;placed[0]++;bin.setText(SYMBOLS[k]+"  "+NAMES[k]+"  "+counts[k]+"/4");pulse(v);message.setText(placed[0]==16?"Everything in its place.":"Pick another shape.");});
-                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(58),1);p.setMargins(dp(4),dp(5),dp(4),dp(5));row.addView(bin,p);
-            }content.addView(row);
+                TextView bin=label(SYMBOLS[k]+" "+NAMES[k]+"  0/4",14,COLORS[k]);bin.setGravity(Gravity.CENTER);bin.setBackground(sortPiece(k,false));bin.setClickable(true);bin.setFocusable(true);
+                java.util.function.Consumer<TextView> drop=t->{
+                    if(t==null||!t.isEnabled()){message.setText("Choose a piece first.");return;}
+                    if((Integer)t.getTag()!=k){message.setText("Try the "+NAMES[(Integer)t.getTag()]+" tray.");return;}
+                    if(selected[0]!=null&&selected[0]!=t&&selected[0].isEnabled())selected[0].setBackground(sortPiece((Integer)selected[0].getTag(),false));
+                    selected[0]=null;t.setEnabled(false);t.setAlpha(1f);t.setText("·");t.setTextColor(MUTED);t.setContentDescription("Sorted");t.setBackground(bg(BG,12));
+                    counts[k]++;placed[0]++;bin.setText(SYMBOLS[k]+" "+NAMES[k]+"  "+counts[k]+"/4");pulse(bin,.85f+k*.11f);
+                    bin.animate().scaleX(.93f).scaleY(.93f).setDuration(90).withEndAction(()->bin.animate().scaleX(1).scaleY(1).setDuration(150).start()).start();
+                    message.setText(placed[0]==16?"Everything in its place.":placed[0]+" of 16 sorted");
+                };
+                bin.setOnClickListener(v->drop.accept(selected[0]));
+                bin.setOnDragListener((v,event)->{
+                    Object local=event.getLocalState();
+                    if(!(local instanceof TextView))return false;
+                    TextView t=(TextView)local;
+                    if(!(t.getTag() instanceof Integer)||!pieces.isAttachedToWindow())return false;
+                    switch(event.getAction()){
+                        case DragEvent.ACTION_DRAG_STARTED:return true;
+                        case DragEvent.ACTION_DRAG_ENTERED:bin.setBackground(sortPiece(k,(Integer)t.getTag()==k));return true;
+                        case DragEvent.ACTION_DRAG_EXITED:bin.setBackground(sortPiece(k,false));return true;
+                        case DragEvent.ACTION_DROP:drop.accept(t);return true;
+                        case DragEvent.ACTION_DRAG_ENDED:bin.setBackground(sortPiece(k,false));return true;
+                        default:return true;
+                    }
+                });
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-1,1);p.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(bin,p);
+            }
         }footer("Shuffle again",this::sort);
+    }
+    private GradientDrawable sortPiece(int k,boolean highlighted){
+        int color=COLORS[k];GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{highlighted?0xff405d70:0xff2c4359,0xff17293b});d.setCornerRadius(dp(15));d.setStroke(dp(highlighted?3:1),highlighted?color:0xff486071);return d;
     }
     private void clean(){
         screen="clean";base("Clean Sweep","Wipe away the dust to reveal a peaceful landscape.");
