@@ -42,7 +42,12 @@ public class MainActivity extends Activity {
     private TextView button(String s,int color,int foreground,Runnable action){
         TextView t=label(s,17,foreground);t.setGravity(Gravity.CENTER);t.setMinHeight(dp(48));t.setPadding(dp(12),dp(10),dp(12),dp(10));t.setBackground(bg(color,18));t.setClickable(true);t.setFocusable(true);t.setOnClickListener(v->action.run());return t;
     }
-    private void pulse(View v){if(haptics)v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);if(sound&&soundReady&&sounds!=null)sounds.play(chimeId,.35f,.35f,1,0,1f);}
+    private void pulse(View v){pulse(v,1f);}
+    private void pulse(View v,float pitch){if(haptics)v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);if(sound&&soundReady&&sounds!=null)sounds.play(chimeId,.35f,.35f,1,0,pitch);}
+    private GradientDrawable bubbleSurface(int color,boolean popped){
+        GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,popped?new int[]{0xff172839,0xff20374b}:new int[]{Color.WHITE,color,Color.rgb(Color.red(color)*2/3,Color.green(color)*2/3,Color.blue(color)*2/3)});
+        g.setShape(GradientDrawable.OVAL);g.setStroke(dp(1),popped?0xff35516a:color);return g;
+    }
     private void prepareSound(){
         if(sounds!=null)return;
         try {
@@ -58,6 +63,7 @@ public class MainActivity extends Activity {
         }catch(java.io.IOException|RuntimeException e){if(sounds!=null)sounds.release();sounds=null;soundReady=false;}
     }
     @Override protected void onPause(){if(sounds!=null)sounds.autoPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();if(sounds!=null)sounds.autoResume();}
     @Override protected void onDestroy(){if(sounds!=null){sounds.release();sounds=null;}super.onDestroy();}
     private void base(String title,String subtitle){
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);
@@ -66,8 +72,9 @@ public class MainActivity extends Activity {
         });
         setContentView(root);root.requestApplyInsets();
         if(!screen.equals("home")) root.addView(button("‹  All activities",PANEL,TEXT,this::home),new LinearLayout.LayoutParams(-1,dp(48)));
-        TextView heading=label(title,30,TEXT);heading.setTypeface(null,Typeface.BOLD);heading.setPadding(0,dp(18),0,dp(5));root.addView(heading);
-        TextView sub=label(subtitle,15,MUTED);sub.setPadding(0,0,0,dp(18));root.addView(sub);
+        boolean compact=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        TextView heading=label(title,compact?23:30,TEXT);heading.setTypeface(null,Typeface.BOLD);heading.setPadding(0,dp(compact?4:18),0,dp(5));root.addView(heading);
+        TextView sub=label(subtitle,14,MUTED);sub.setPadding(0,0,0,dp(compact?5:14));root.addView(sub);
     }
     private void footer(String s,Runnable action){TextView b=button(s,PANEL,TEXT,action);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(52));p.topMargin=dp(12);root.addView(b,p);}
     private LinearLayout scrolling(){
@@ -82,7 +89,11 @@ public class MainActivity extends Activity {
         String[][] items={{"Bubble Pop","Soft colours, little pops","bubble"},{"Colour Sort","Find a home for every shape","sort"},{"Clean Sweep","Brush away the dust","clean"},{"Zen Ripples","Make gentle waves on still water","water"},{"Sand Garden","Rake patterns in soft sand","sand"}};
         for(String[] item:items){
             LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(18),dp(16),dp(18),dp(16));card.setBackground(bg(PANEL,22));
-            TextView name=label(item[0],22,MINT);name.setTypeface(null,Typeface.BOLD);card.addView(name);card.addView(label(item[1],15,MUTED));
+            LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);card.addView(line);
+            int index=Arrays.asList("bubble","sort","clean","water","sand").indexOf(item[2]);int tone=COLORS[Math.max(0,index)%COLORS.length];
+            TextView art=label(new String[]{"◉","◆","✦","◎","≋"}[index],30,tone);art.setGravity(Gravity.CENTER);art.setBackground(bg(0xff14283a,18));line.addView(art,new LinearLayout.LayoutParams(dp(56),dp(56)));
+            LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.setPadding(dp(14),0,0,0);line.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+            TextView name=label(item[0],20,TEXT);name.setTypeface(null,Typeface.BOLD);copy.addView(name);copy.addView(label(item[1],14,MUTED));
             card.setClickable(true);card.setFocusable(true);card.setContentDescription(item[0]+". "+item[1]);card.setOnClickListener(v->open(item[2]));
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(12);list.addView(card,p);
         }
@@ -90,17 +101,19 @@ public class MainActivity extends Activity {
         footer("Sound: "+(sound?"On":"Off"),()->{sound=!sound;getPreferences(MODE_PRIVATE).edit().putBoolean("sound",sound).apply();if(sound){prepareSound();pulse(root);}else if(sounds!=null){sounds.release();sounds=null;soundReady=false;}home();});
     }
     private void bubble(){
-        screen="bubble";base("Bubble Pop","Tap any bubble. There's no wrong order.");
+        screen="bubble";base("Bubble Pop","Pop a sheet of soft bubbles. No rush.");
         LinearLayout content=scrolling();TextView message=label("Fresh bubbles",16,MINT);content.addView(message);
-        final int[] popped={0};
-        for(int r=0;r<5;r++){
-            LinearLayout row=new LinearLayout(this);
-            for(int c=0;c<4;c++){
-                int color=COLORS[(r+c)%4];
-                TextView b=label("●",32,color);b.setGravity(Gravity.CENTER);b.setBackground(bg(PANEL,30));b.setContentDescription("Unpopped "+NAMES[(r+c)%4]+" bubble");
-                b.setClickable(true);b.setFocusable(true);
-                b.setOnClickListener(v->{if(!v.isEnabled())return;v.setEnabled(false);pulse(v);b.animate().scaleX(.75f).scaleY(.75f).setDuration(100).withEndAction(()->{b.setText("·");b.setTextColor(MUTED);b.animate().scaleX(1).scaleY(1).setDuration(130).start();}).start();b.setContentDescription("Popped bubble");popped[0]++;message.setText(popped[0]==20?"All popped. Lovely!":"Take your time.");});
-                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(60),1);p.setMargins(dp(4),dp(5),dp(4),dp(5));row.addView(b,p);
+        int columns=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE?7:4;
+        int rows=columns==7?3:6,total=rows*columns;final int[] popped={0};
+        for(int r=0;r<rows;r++){
+            LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER);
+            for(int col=0;col<columns;col++){
+                int k=random.nextInt(COLORS.length),color=COLORS[k];
+                FrameLayout cell=new FrameLayout(this);
+                TextView b=label("",24,color);b.setGravity(Gravity.CENTER);b.setBackground(bubbleSurface(color,false));b.setContentDescription("Unpopped "+NAMES[k]+" bubble");b.setClickable(true);b.setFocusable(true);
+                FrameLayout.LayoutParams square=new FrameLayout.LayoutParams(dp(56),dp(56),Gravity.CENTER);cell.addView(b,square);
+                b.setOnClickListener(v->{if(!v.isEnabled())return;v.setEnabled(false);pulse(v,.85f+random.nextFloat()*.35f);b.animate().scaleX(.66f).scaleY(.66f).setDuration(90).withEndAction(()->{b.setBackground(bubbleSurface(color,true));b.animate().scaleX(1f).scaleY(1f).setDuration(160).start();}).start();b.setContentDescription("Popped bubble");popped[0]++;message.setText(popped[0]==total?"All popped. Lovely!":popped[0]+" of "+total+" popped");});
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(66),1);row.addView(cell,p);
             }content.addView(row);
         }footer("Fresh bubbles",this::bubble);
     }
@@ -129,34 +142,48 @@ public class MainActivity extends Activity {
         }footer("Shuffle again",this::sort);
     }
     private void clean(){
-        screen="clean";base("Clean Sweep","Sweep your finger across the dusty tiles.");
+        screen="clean";base("Clean Sweep","Wipe away the dust to reveal a peaceful landscape.");
         TextView status=label("A fresh surface awaits.",16,MINT);root.addView(status);
         SweepView board=new SweepView(status);root.addView(board,new LinearLayout.LayoutParams(-1,0,1));footer("Make it dusty again",this::clean);
     }
     private class SweepView extends View {
-        final Paint paint=new Paint(3);final boolean[][] cleared=new boolean[18][14];final TextView status;int count=0;float lastX,lastY;
-        SweepView(TextView s){super(MainActivity.this);status=s;setContentDescription("Dusty surface. Swipe to clean.");setFocusable(true);}
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);final boolean[][] cleared=new boolean[64][48];final TextView status;
+        int count=0,pointer=-1;float lastX,lastY;Bitmap dust;Canvas dustCanvas;
+        SweepView(TextView s){super(MainActivity.this);status=s;setContentDescription("Dusty landscape. Swipe to reveal it.");setFocusable(true);}
+        @Override protected void onSizeChanged(int w,int h,int ow,int oh){
+            super.onSizeChanged(w,h,ow,oh);if(w<=0||h<=0)return;
+            float ratio=Math.min(1f,1024f/Math.max(w,h));dust=Bitmap.createBitmap(Math.max(1,(int)(w*ratio)),Math.max(1,(int)(h*ratio)),Bitmap.Config.ARGB_8888);dustCanvas=new Canvas(dust);
+            dust.eraseColor(0xff86756a);Random grain=new Random(42);paint.setStyle(Paint.Style.FILL);
+            for(int i=0;i<6500;i++){paint.setColor(i%3==0?0xffa09181:0xff79695f);dustCanvas.drawCircle(grain.nextFloat()*dust.getWidth(),grain.nextFloat()*dust.getHeight(),.5f+grain.nextFloat()*2.5f,paint);}
+            for(int y=0;y<64;y++)Arrays.fill(cleared[y],false);count=0;status.setText("Reveal the hidden landscape.");
+        }
         @Override protected void onDraw(Canvas c){
-            super.onDraw(c);float w=getWidth()/14f,h=getHeight()/18f;
-            for(int y=0;y<18;y++)for(int x=0;x<14;x++){
-                paint.setColor(cleared[y][x]?(((x+y)%2==0)?0xff8dd9ce:0xff79c4be):(((x+y)%2==0)?0xff655d59:0xff75665e));
-                c.drawRoundRect(x*w+1,y*h+1,(x+1)*w-1,(y+1)*h-1,dp(5),dp(5),paint);
-                if(!cleared[y][x]){paint.setColor(0xffa59887);c.drawCircle((x+.45f)*w,(y+.4f)*h,Math.min(w,h)*.12f,paint);}
-            }
+            super.onDraw(c);float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
+            paint.setShader(new LinearGradient(0,0,0,h,0xffb5e5dc,0xffebc6a7,Shader.TileMode.CLAMP));c.drawRect(0,0,w,h,paint);paint.setShader(null);
+            paint.setColor(0xffffefc9);c.drawCircle(w*.72f,h*.23f,w*.105f,paint);
+            landscape(c,w,h,0xff728f9a,new float[]{0,.55f,.17f,.23f,.38f,.52f,.59f,.19f,.86f,.47f,1,.29f});
+            landscape(c,w,h,0xff426b79,new float[]{0,.62f,.18f,.45f,.34f,.66f,.60f,.38f,.8f,.61f,1,.46f});
+            landscape(c,w,h,0xff315b63,new float[]{0,.75f,.23f,.57f,.44f,.75f,.7f,.54f,1,.74f});
+            paint.setColor(0xff5fa9ae);c.drawRect(0,h*.77f,w,h,paint);
+            paint.setColor(0xffacd8cc);paint.setStrokeWidth(dp(1));for(int i=0;i<8;i++){float y=h*(.79f+i*.025f),x=w*(.08f+(i%3)*.18f);c.drawLine(x,y,Math.min(w,x+w*.38f),y,paint);}
+            if(dust!=null)c.drawBitmap(dust,null,new RectF(0,0,w,h),paint);
         }
-        void brush(float x,float y){
-            if(getWidth()==0||getHeight()==0)return;
-            int cx=(int)(x/getWidth()*14),cy=(int)(y/getHeight()*18);
-            for(int j=Math.max(0,cy-1);j<=Math.min(17,cy+1);j++)for(int i=Math.max(0,cx-1);i<=Math.min(13,cx+1);i++)if(!cleared[j][i]){cleared[j][i]=true;count++;}
+        void landscape(Canvas c,float w,float h,int color,float[] xy){Path p=new Path();p.moveTo(0,h);for(int i=0;i<xy.length;i+=2)p.lineTo(xy[i]*w,xy[i+1]*h);p.lineTo(w,h);p.close();paint.setColor(color);c.drawPath(p,paint);}
+        void brush(float ax,float ay,float bx,float by){
+            if(dustCanvas==null||getWidth()==0||getHeight()==0)return;
+            float radius=Math.min(dp(30),Math.min(getWidth(),getHeight())*.22f),sx=dust.getWidth()/(float)getWidth(),sy=dust.getHeight()/(float)getHeight();
+            dustCanvas.save();dustCanvas.scale(sx,sy);paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(radius*2);dustCanvas.drawLine(ax,ay,bx,by,paint);dustCanvas.drawCircle(bx,by,radius,paint);paint.setXfermode(null);dustCanvas.restore();
+            float dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy;
+            for(int y=0;y<64;y++)for(int x=0;x<48;x++)if(!cleared[y][x]){float px=(x+.5f)*getWidth()/48f,py=(y+.5f)*getHeight()/64f,t=len==0?0:Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/len));float ex=px-ax-t*dx,ey=py-ay-t*dy;if(ex*ex+ey*ey<=radius*radius){cleared[y][x]=true;count++;}}
+            if(count>=64*48){dust.eraseColor(Color.TRANSPARENT);status.setText("Spotless. Enjoy the view.");}else status.setText((count*100/(64*48))+"% revealed");invalidate();
         }
-        @Override public boolean onTouchEvent(android.view.MotionEvent e){
-            if(e.getActionMasked()==MotionEvent.ACTION_DOWN){lastX=e.getX();lastY=e.getY();brush(lastX,lastY);pulse(this);}
-            else if(e.getActionMasked()==MotionEvent.ACTION_MOVE){
-                float x=e.getX(),y=e.getY();int n=Math.max(1,(int)(Math.hypot(x-lastX,y-lastY)/Math.max(1,Math.min(getWidth()/14f,getHeight()/18f)/2)));
-                for(int i=1;i<=n;i++)brush(lastX+(x-lastX)*i/n,lastY+(y-lastY)*i/n);lastX=x;lastY=y;
-            }else if(e.getActionMasked()==MotionEvent.ACTION_UP){performClick();return true;}else return true;
-            status.setText(count==252?"Spotless. Enjoy the moment.":(count*100/252)+"% clean");invalidate();return true;
-        }
+        @Override public boolean onTouchEvent(MotionEvent e){switch(e.getActionMasked()){
+            case MotionEvent.ACTION_DOWN:pointer=e.getPointerId(0);lastX=e.getX();lastY=e.getY();brush(lastX,lastY,lastX,lastY);pulse(this);return true;
+            case MotionEvent.ACTION_MOVE:int p=e.findPointerIndex(pointer);if(p>=0){float x=e.getX(p),y=e.getY(p);brush(lastX,lastY,x,y);lastX=x;lastY=y;}return true;
+            case MotionEvent.ACTION_POINTER_UP:if(e.getPointerId(e.getActionIndex())==pointer)pointer=-1;return true;
+            case MotionEvent.ACTION_UP:performClick();pointer=-1;return true;
+            case MotionEvent.ACTION_CANCEL:pointer=-1;return true;
+            default:return true;}}
         @Override public boolean performClick(){super.performClick();return true;}
     }
     private void sand(){
