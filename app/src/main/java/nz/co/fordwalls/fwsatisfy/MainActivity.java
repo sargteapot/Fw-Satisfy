@@ -19,6 +19,7 @@ public class MainActivity extends Activity {
     private static final int[] COLORS={0xffefacaa,0xff8dd9ce,0xffaec8f3,0xffd4b4e8};
     private static final String[] SYMBOLS={"●","◆","▲","■"}, NAMES={"Rose","Mint","Blue","Lilac"};
     private LinearLayout root;
+    private ZenMachineView zenMachine;
     private String screen="home";
     private boolean haptics, sound;
     private SoundPool sounds;
@@ -62,10 +63,11 @@ public class MainActivity extends Activity {
             chimeId=sounds.load(clip.getAbsolutePath(),1);
         }catch(java.io.IOException|RuntimeException e){if(sounds!=null)sounds.release();sounds=null;soundReady=false;}
     }
-    @Override protected void onPause(){if(sounds!=null)sounds.autoPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();if(sounds!=null)sounds.autoResume();}
+    @Override protected void onPause(){if(zenMachine!=null)zenMachine.setHostActive(false);if(sounds!=null)sounds.autoPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();if(zenMachine!=null)zenMachine.setHostActive(true);if(sounds!=null)sounds.autoResume();}
     @Override protected void onDestroy(){if(sounds!=null){sounds.release();sounds=null;}super.onDestroy();}
     private void base(String title,String subtitle){
+        if(zenMachine!=null){zenMachine.setHostActive(false);zenMachine=null;}
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);
         root.setOnApplyWindowInsetsListener((v,i)->{
             v.setPadding(dp(20)+i.getSystemWindowInsetLeft(),dp(16)+i.getSystemWindowInsetTop(),dp(20)+i.getSystemWindowInsetRight(),dp(16)+i.getSystemWindowInsetBottom());return i;
@@ -82,16 +84,16 @@ public class MainActivity extends Activity {
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));return content;
     }
-    private void open(String s){switch(s){case "bubble":bubble();break;case "sort":sort();break;case "clean":clean();break;case "water":water();break;case "sand":sand();break;default:home();}}
+    private void open(String s){switch(s){case "bubble":bubble();break;case "sort":sort();break;case "clean":clean();break;case "water":water();break;case "sand":sand();break;case "zen":zen();break;default:home();}}
     private void home(){
         screen="home";base("FW Satisfy","A little space to unwind. Play at your own pace.");
         LinearLayout list=scrolling();
-        String[][] items={{"Bubble Pop","Soft colours, little pops","bubble"},{"Colour Sort","Find a home for every shape","sort"},{"Clean Sweep","Brush away the dust","clean"},{"Zen Ripples","Make gentle waves on still water","water"},{"Sand Garden","Rake patterns in soft sand","sand"}};
+        String[][] items={{"Bubble Pop","Soft colours, little pops","bubble"},{"Colour Sort","Find a home for every shape","sort"},{"Clean Sweep","Brush away the dust","clean"},{"Zen Ripples","Make gentle waves on still water","water"},{"Sand Garden","Rake patterns in soft sand","sand"},{"Zen Machine","Watch a rotating rake create and clear patterns","zen"}};
         for(String[] item:items){
             LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(18),dp(16),dp(18),dp(16));card.setBackground(bg(PANEL,22));
             LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);card.addView(line);
-            int index=Arrays.asList("bubble","sort","clean","water","sand").indexOf(item[2]);int tone=COLORS[Math.max(0,index)%COLORS.length];
-            TextView art=label(new String[]{"◉","◆","✦","◎","≋"}[index],30,tone);art.setGravity(Gravity.CENTER);art.setBackground(bg(0xff14283a,18));line.addView(art,new LinearLayout.LayoutParams(dp(56),dp(56)));
+            int index=Arrays.asList("bubble","sort","clean","water","sand","zen").indexOf(item[2]);int tone=COLORS[Math.max(0,index)%COLORS.length];
+            TextView art=label(new String[]{"◉","◆","✦","◎","≋","⊙"}[index],30,tone);art.setGravity(Gravity.CENTER);art.setBackground(bg(0xff14283a,18));line.addView(art,new LinearLayout.LayoutParams(dp(56),dp(56)));
             LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.setPadding(dp(14),0,0,0);line.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
             TextView name=label(item[0],20,TEXT);name.setTypeface(null,Typeface.BOLD);copy.addView(name);copy.addView(label(item[1],14,MUTED));
             card.setClickable(true);card.setFocusable(true);card.setContentDescription(item[0]+". "+item[1]);card.setOnClickListener(v->open(item[2]));
@@ -189,6 +191,36 @@ public class MainActivity extends Activity {
     private void sand(){
         screen="sand";base("Sand Garden","Draw slowly to rake soft patterns. Start again whenever you like.");
         SandView garden=new SandView();root.addView(garden,new LinearLayout.LayoutParams(-1,0,1));footer("Smooth the sand",garden::reset);
+        footer("Open Zen Machine",this::zen);
+    }
+    private void zen(){
+        screen="zen";base("Zen Machine","One side draws, the other smooths. Make marks or simply watch.");
+        final android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
+        final ZenMachineView machine=new ZenMachineView(this,prefs.getInt("zen_pattern",0),prefs.getInt("zen_speed",1),prefs.getBoolean("zen_arm",true));
+        zenMachine=machine;
+        root.addView(machine,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout first=new LinearLayout(this);first.setGravity(Gravity.CENTER_VERTICAL);
+        TextView pattern=button("Pattern: "+ZenMachineView.PATTERNS[machine.pattern()],PANEL,TEXT,()->{});
+        pattern.setOnClickListener(v->{machine.nextPattern();pattern.setText("Pattern: "+ZenMachineView.PATTERNS[machine.pattern()]);prefs.edit().putInt("zen_pattern",machine.pattern()).apply();});
+        TextView speed=button("Speed: "+ZenMachineView.SPEEDS[machine.speed()],PANEL,TEXT,()->{});
+        speed.setOnClickListener(v->{machine.nextSpeed();speed.setText("Speed: "+ZenMachineView.SPEEDS[machine.speed()]);prefs.edit().putInt("zen_speed",machine.speed()).apply();});
+        zenControl(first,pattern);zenControl(first,speed);controls.addView(first);
+        LinearLayout second=new LinearLayout(this);
+        TextView pause=button("Pause",PANEL,TEXT,()->{});
+        pause.setOnClickListener(v->{machine.togglePause();pause.setText(machine.isPaused()?"Resume":"Pause");});
+        TextView arm=button(machine.showsArm()?"Hide arm":"Show arm",PANEL,TEXT,()->{});
+        arm.setOnClickListener(v->{machine.toggleArm();arm.setText(machine.showsArm()?"Hide arm":"Show arm");prefs.edit().putBoolean("zen_arm",machine.showsArm()).apply();});
+        zenControl(second,pause);zenControl(second,arm);zenControl(second,button("Clear",PANEL,TEXT,machine::reset));controls.addView(second);
+        // In landscape put controls beside the table so the circular play area keeps its height.
+        if(getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE){
+            root.removeView(machine);LinearLayout horizontal=new LinearLayout(this);
+            horizontal.setGravity(Gravity.CENTER_VERTICAL);horizontal.addView(machine,new LinearLayout.LayoutParams(0,-1,1));
+            LinearLayout.LayoutParams side=new LinearLayout.LayoutParams(dp(270),-2);side.leftMargin=dp(8);horizontal.addView(controls,side);root.addView(horizontal,new LinearLayout.LayoutParams(-1,0,1));
+        }else root.addView(controls);
+    }
+    private void zenControl(LinearLayout row,TextView control){
+        control.setTextSize(13);control.setPadding(dp(6),dp(5),dp(6),dp(5));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);p.setMargins(dp(3),dp(4),dp(3),0);row.addView(control,p);
     }
     private class SandView extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
