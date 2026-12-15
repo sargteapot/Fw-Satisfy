@@ -1,3 +1,3 @@
-Request a nonpublishing signed candidate for the Zen Machine and table customisation update.
-2026-12-15; source checkpoint f75bfaf26dccf2998699519aa809fa63b0c6c343.
+Request a nonpublishing signed candidate containing the Zen Machine, Colour Sort, Zen Ripples, Dice Table and Bubble Pop improvements.
+2026-12-15; source checkpoint 3d0a477177394cbb6bc571ff7ce6d1b9d30e9805.
 Verify existing permanent signer, package, version and checksums. No automatic publication.
