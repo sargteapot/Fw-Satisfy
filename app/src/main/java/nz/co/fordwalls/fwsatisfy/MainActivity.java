@@ -20,6 +20,7 @@ public class MainActivity extends Activity {
     private static final String[] SYMBOLS={"●","◆","▲","■"}, NAMES={"Rose","Mint","Blue","Lilac"};
     private LinearLayout root;
     private ZenMachineView zenMachine;
+    private WaterView waterView;
     private Runnable exitZenWatch;
     private String screen="home";
     private boolean haptics, sound;
@@ -64,11 +65,11 @@ public class MainActivity extends Activity {
             chimeId=sounds.load(clip.getAbsolutePath(),1);
         }catch(java.io.IOException|RuntimeException e){if(sounds!=null)sounds.release();sounds=null;soundReady=false;}
     }
-    @Override protected void onPause(){if(zenMachine!=null)zenMachine.setHostActive(false);if(sounds!=null)sounds.autoPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();if(zenMachine!=null)zenMachine.setHostActive(true);if(sounds!=null)sounds.autoResume();}
+    @Override protected void onPause(){if(zenMachine!=null)zenMachine.setHostActive(false);if(waterView!=null)waterView.setHostActive(false);if(sounds!=null)sounds.autoPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();if(zenMachine!=null)zenMachine.setHostActive(true);if(waterView!=null)waterView.setHostActive(true);if(sounds!=null)sounds.autoResume();}
     @Override protected void onDestroy(){if(sounds!=null){sounds.release();sounds=null;}super.onDestroy();}
     private void base(String title,String subtitle){
-        if(zenMachine!=null){zenMachine.setHostActive(false);zenMachine.setKeepScreenOn(false);zenMachine=null;}exitZenWatch=null;
+        if(zenMachine!=null){zenMachine.setHostActive(false);zenMachine.setKeepScreenOn(false);zenMachine=null;}exitZenWatch=null;if(waterView!=null){waterView.setHostActive(false);waterView=null;}
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);
         root.setOnApplyWindowInsetsListener((v,i)->{
             v.setPadding(dp(20)+i.getSystemWindowInsetLeft(),dp(16)+i.getSystemWindowInsetTop(),dp(20)+i.getSystemWindowInsetRight(),dp(16)+i.getSystemWindowInsetBottom());return i;
@@ -132,7 +133,7 @@ public class MainActivity extends Activity {
         area.addView(trays,landscape?new LinearLayout.LayoutParams(0,-1,1f):new LinearLayout.LayoutParams(-1,0,1.15f));
         final TextView[] selected={null};final int[] placed={0};int[] counts=new int[4];
         ArrayList<Integer> pool=new ArrayList<>();for(int c=0;c<4;c++)for(int i=0;i<4;i++)pool.add(c);Collections.shuffle(pool,random);
-        int columns=4,rows=16/columns;
+        int columns=landscape&&getResources().getConfiguration().screenWidthDp>=700?8:4,rows=16/columns;
         for(int r=0;r<rows;r++){
             LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER);
             pieces.addView(row,new LinearLayout.LayoutParams(-1,0,1));
@@ -310,29 +311,67 @@ public class MainActivity extends Activity {
         @Override public boolean performClick(){super.performClick();return true;}
     }
     private void water(){
-        screen="water";base("Zen Ripples","Touch the water and watch the rings drift away.");
-        WaterView view=new WaterView();root.addView(view,new LinearLayout.LayoutParams(-1,0,1));footer("Still water",()->{view.rings.clear();view.invalidate();});
+        screen="water";base("Zen Ripples","Tap or trail your fingers across the water. Let the waves fade.");
+        WaterView view=new WaterView();waterView=view;root.addView(view,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout controls=new LinearLayout(this);
+        TextView scene=button("Pond: "+WaterView.SCENES[view.scene],PANEL,TEXT,()->{});
+        scene.setOnClickListener(v->{view.scene=(view.scene+1)%WaterView.SCENES.length;view.rebuild();getPreferences(MODE_PRIVATE).edit().putInt("water_scene",view.scene).apply();scene.setText("Pond: "+WaterView.SCENES[view.scene]);});
+        TextView rain=button("Rain: Off",PANEL,TEXT,()->{});rain.setOnClickListener(v->{view.rain=!view.rain;view.nextRain=0;rain.setText(view.rain?"Rain: On":"Rain: Off");view.invalidate();});
+        zenControl(controls,scene);zenControl(controls,rain);zenControl(controls,button("Still water",PANEL,TEXT,()->{view.rings.clear();view.invalidate();}));root.addView(controls);
     }
-    private static class Ring {float x,y;long born;Ring(float x,float y,long born){this.x=x;this.y=y;this.born=born;}}
+    private static class Ring {final float x,y,strength;final long born;Ring(float x,float y,long born,float strength){this.x=x;this.y=y;this.born=born;this.strength=strength;}}
     private class WaterView extends View {
-        final Paint paint=new Paint(3);final ArrayList<Ring> rings=new ArrayList<>();long last=0;
-        WaterView(){super(MainActivity.this);setContentDescription("Still water. Touch to create ripples.");setFocusable(true);}
+        static final String[] SCENES={"Lagoon","Twilight","Jade"};
+        final int[][] colors={{0xff4b939c,0xff224a65,0xff102e45},{0xff78779c,0xff403b6a,0xff24263e},{0xff619e83,0xff285f5c,0xff123f49}};
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        final ArrayList<Ring> rings=new ArrayList<>();final Path edge=new Path();final Random rainRandom=new Random();
+        Bitmap background;int scene;boolean rain=false,active=true;long nextRain=0;final android.util.SparseLongArray lastTouch=new android.util.SparseLongArray();
+        WaterView(){super(MainActivity.this);scene=Math.max(0,Math.min(SCENES.length-1,getPreferences(MODE_PRIVATE).getInt("water_scene",0)));setContentDescription("Water pond. Touch or drag to create ripples.");setFocusable(true);}
+        void setHostActive(boolean value){active=value;nextRain=0;if(value)invalidate();}
+        @Override protected void onSizeChanged(int w,int h,int ow,int oh){super.onSizeChanged(w,h,ow,oh);edge.reset();edge.addRoundRect(0,0,w,h,dp(20),dp(20),Path.Direction.CW);rebuild();}
+        void rebuild(){
+            int w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
+            float ratio=Math.min(1f,1000f/Math.max(w,h));int bw=Math.max(1,(int)(w*ratio)),bh=Math.max(1,(int)(h*ratio));
+            if(background==null||background.getWidth()!=bw||background.getHeight()!=bh)background=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888);
+            Canvas c=new Canvas(background);paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);
+            paint.setShader(new LinearGradient(0,0,bw,bh,colors[scene],null,Shader.TileMode.CLAMP));c.drawRect(0,0,bw,bh,paint);paint.setShader(null);
+            paint.setShader(new RadialGradient(bw*.23f,bh*.16f,Math.max(bw,bh)*.65f,new int[]{0x32f2e6c8,0x00f2e6c8},null,Shader.TileMode.CLAMP));c.drawRect(0,0,bw,bh,paint);paint.setShader(null);
+            Random grain=new Random(82);
+            for(int n=0;n<1100;n++){float x=grain.nextFloat()*bw,y=grain.nextFloat()*bh;paint.setColor(n%2==0?0x0effffff:0x10000000);c.drawOval(x,y,x+1+grain.nextFloat()*5,y+1+grain.nextFloat()*1.5f,paint);}
+            paint.setColor(Color.WHITE);invalidate();
+        }
+        void add(float x,float y,long now,float strength){if(rings.size()>=48)rings.remove(0);rings.add(new Ring(x,y,now,strength));}
         @Override protected void onDraw(Canvas c){
-            super.onDraw(c);paint.setStyle(Paint.Style.FILL);
-            paint.setShader(new LinearGradient(0,0,Math.max(1,getWidth()),Math.max(1,getHeight()),0xff214b64,0xff112e47,Shader.TileMode.CLAMP));
-            c.drawRoundRect(0,0,getWidth(),getHeight(),dp(20),dp(20),paint);paint.setShader(null);
-            long now=android.os.SystemClock.uptimeMillis();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));
+            super.onDraw(c);if(getWidth()<=0||getHeight()<=0)return;
+            long now=android.os.SystemClock.uptimeMillis();
+            if(active&&rain&&(nextRain==0||now>=nextRain)){add(getWidth()*(.08f+rainRandom.nextFloat()*.84f),getHeight()*(.08f+rainRandom.nextFloat()*.84f),now,.52f+rainRandom.nextFloat()*.25f);nextRain=now+450+rainRandom.nextInt(850);}
+            c.save();c.clipPath(edge);paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);
+            if(background!=null)c.drawBitmap(background,null,new RectF(0,0,getWidth(),getHeight()),paint);else c.drawColor(colors[scene][1]);
+            float extent=Math.min(getWidth(),getHeight())*.72f;
             for(Iterator<Ring> it=rings.iterator();it.hasNext();){
-                Ring r=it.next();float elapsed=(now-r.born)/1800f;if(elapsed>=1){it.remove();continue;}
-                for(int i=0;i<3;i++){float t=elapsed-i*.10f;if(t<0)continue;paint.setColor(MINT);paint.setAlpha((int)(150*(1-t)));c.drawCircle(r.x,r.y,dp(8)+Math.max(getWidth(),getHeight())*.44f*t,paint);}
+                Ring ring=it.next();float age=(now-ring.born)/3200f;if(age>=1.3f){it.remove();continue;}
+                for(int i=0;i<4;i++){float t=age-i*.09f;if(t<0||t>=1)continue;
+                    float fade=(1-t)*(1-t)*ring.strength;float radius=dp(4)+extent*(.8f*t+.2f*(float)Math.sqrt(t))*ring.strength;
+                    paint.setStyle(Paint.Style.STROKE);paint.setColor(Color.argb((int)(92*fade),10,34,55));paint.setStrokeWidth(dp(3));c.drawCircle(ring.x,ring.y+dp(1),radius,paint);
+                    paint.setColor(Color.argb((int)(195*fade),208,247,241));paint.setStrokeWidth(Math.max(.7f,dp(1.7f)*(1-t*.6f)));c.drawCircle(ring.x,ring.y,radius,paint);
+                    paint.setColor(Color.argb((int)(40*fade),183,231,225));paint.setStrokeWidth(dp(5));c.drawCircle(ring.x,ring.y,radius+dp(2),paint);
+                }
             }
-            paint.setAlpha(255);paint.setStyle(Paint.Style.FILL);if(!rings.isEmpty())postInvalidateOnAnimation();
+            c.restore();paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);
+            if(active&&isShown()&&getWindowVisibility()==VISIBLE&&(rain||!rings.isEmpty()))postInvalidateOnAnimation();
         }
         @Override public boolean onTouchEvent(MotionEvent e){
-            long now=android.os.SystemClock.uptimeMillis();int a=e.getActionMasked();
-            if(a==MotionEvent.ACTION_DOWN||(a==MotionEvent.ACTION_MOVE&&now-last>85)){
-                if(rings.size()>=35)rings.remove(0);rings.add(new Ring(e.getX(),e.getY(),now));last=now;if(a==MotionEvent.ACTION_DOWN)pulse(this);invalidate();
-            }else if(a==MotionEvent.ACTION_UP)performClick();return true;
+            long now=android.os.SystemClock.uptimeMillis();int a=e.getActionMasked(),index=e.getActionIndex();
+            switch(a){
+                case MotionEvent.ACTION_DOWN:case MotionEvent.ACTION_POINTER_DOWN:
+                    int id=e.getPointerId(index);lastTouch.put(id,now);add(e.getX(index),e.getY(index),now,1f);pulse(this,.85f+random.nextFloat()*.3f);invalidate();return true;
+                case MotionEvent.ACTION_MOVE:
+                    for(int j=0;j<e.getPointerCount();j++){int pid=e.getPointerId(j);if(now-lastTouch.get(pid,0)>=110){lastTouch.put(pid,now);add(e.getX(j),e.getY(j),now,.7f);}}invalidate();return true;
+                case MotionEvent.ACTION_POINTER_UP:lastTouch.delete(e.getPointerId(index));return true;
+                case MotionEvent.ACTION_UP:lastTouch.clear();performClick();return true;
+                case MotionEvent.ACTION_CANCEL:lastTouch.clear();return true;
+                default:return true;
+            }
         }
         @Override public boolean performClick(){super.performClick();return true;}
     }
