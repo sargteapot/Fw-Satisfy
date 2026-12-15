@@ -1,1 +1,3 @@
-Owner requested FW Hub enrolment. Verify permanent signing candidate before publication.
+Request a nonpublishing signed candidate for the Zen Machine and table customisation update.
+2026-12-15; source checkpoint f75bfaf26dccf2998699519aa809fa63b0c6c343.
+Verify existing permanent signer, package, version and checksums. No automatic publication.
