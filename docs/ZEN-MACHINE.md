@@ -17,3 +17,6 @@ Verify real-device smoothness and correct rotation direction, opposing erasure w
 
 ## Later polish
 More patterns (figure-eight needs a different moving-head geometry), adjustable tine spacing and brush width, sand palette, light and texture, independent subtle mechanical/sand sounds, optional ambient audio, full-screen contemplative mode, and saved garden state. Avoid noisy rewards, advertising, timers or grinding. Prioritize real device feedback.
+
+## Second polish pass
+Four locally rendered sand palettes (golden, ivory, rose and volcanic), three rake densities (wide, classic and fine), and a Watch mode with reduced chrome and an explicit Show controls / Back exit. Table settings apply live without clearing the marks and persist locally. Watch keeps the display awake only while the view is visible; leaving Watch restores normal screen timeout. Landscape settings are scrollable. Grooves remain translucent warm-toned across palettes; future refinements may adapt their colour and lighting further. Actual full-system immersive mode, sound and board persistence remain future work.
