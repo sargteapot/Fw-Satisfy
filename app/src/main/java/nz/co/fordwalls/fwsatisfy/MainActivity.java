@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
         footer("Sound: "+(sound?"On":"Off"),()->{sound=!sound;getPreferences(MODE_PRIVATE).edit().putBoolean("sound",sound).apply();if(sound){prepareSound();pulse(root);}else if(sounds!=null){sounds.release();sounds=null;soundReady=false;}home();});
     }
     private void dice(){
-        screen="dice";base("Dice Table","Tap the table or roll button. No score, just the roll.");
+        screen="dice";base("Dice Table","Roll, tap a die to hold it, then roll the rest.");
         android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
         DiceTableView table=new DiceTableView(this,prefs.getInt("dice_count",2),prefs.getInt("dice_sides",6),prefs.getInt("dice_theme",0));diceTable=table;
         TextView result=label("",17,MINT);result.setGravity(Gravity.CENTER);result.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);root.addView(result);
@@ -124,30 +124,74 @@ public class MainActivity extends Activity {
         theme.setOnClickListener(v->{table.nextTheme();prefs.edit().putInt("dice_theme",table.theme()).apply();theme.setText("Style: "+DiceTableView.THEMES[table.theme()]);});
         zenControl(options,sides);zenControl(options,theme);controls.addView(options);
         TextView roll=button("Roll dice",MINT,BG,table::roll);controls.addView(roll,new LinearLayout.LayoutParams(-1,dp(48)));
+        LinearLayout extras=new LinearLayout(this);
+        TextView release=button("Release holds",PANEL,TEXT,table::clearHolds);
+        TextView history=button("History",PANEL,TEXT,()->{String[] entries=table.history();android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(this).setTitle("Recent rolls").setPositiveButton("Done",null);if(entries.length==0)dialog.setMessage("No rolls yet.");else dialog.setItems(entries,null);dialog.show();});
+        zenControl(extras,release);zenControl(extras,history);controls.addView(extras);
         final boolean[] wasRolling={false};
         table.setChanged(()->{
-            boolean moving=table.rolling();count.setText(table.count()+" dice");sides.setText("D"+table.sides());minus.setEnabled(!moving&&table.count()>1);plus.setEnabled(!moving&&table.count()<6);sides.setEnabled(!moving);roll.setEnabled(!moving);
-            result.setText(moving?"Rolling…":"Total "+table.total()+"  ·  "+table.results());
-            if(wasRolling[0]&&!moving&&table.isShown()&&screen.equals("dice"))pulse(table,.8f);wasRolling[0]=moving;
+            boolean moving=table.rolling();count.setText(table.count()+" dice");sides.setText("D"+table.sides());minus.setEnabled(!moving&&table.count()>1);plus.setEnabled(!moving&&table.count()<6);sides.setEnabled(!moving);roll.setEnabled(!moving&&table.heldCount()<table.count());release.setEnabled(!moving&&table.heldCount()>0);history.setEnabled(!moving);
+            result.setText(moving?"Rolling…":!table.hasRolled()?"Ready to roll":"Total "+table.total()+"  ·  "+table.results()+(table.heldCount()>0?"  ·  "+table.heldCount()+" held":""));
+            if(wasRolling[0]&&!moving&&table.isShown()&&hasWindowFocus()&&screen.equals("dice"))pulse(table,.8f);wasRolling[0]=moving;
         });
         if(landscape){ScrollView side=new ScrollView(this);side.addView(controls);area.addView(side,new LinearLayout.LayoutParams(dp(250),-1));}else area.addView(controls);
     }
     private void bubble(){
-        screen="bubble";base("Bubble Pop","Pop a sheet of soft bubbles. No rush.");
-        LinearLayout content=scrolling();TextView message=label("Fresh bubbles",16,MINT);content.addView(message);
-        int columns=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE?7:4;
-        int rows=columns==7?3:6,total=rows*columns;final int[] popped={0};
+        screen="bubble";base("Bubble Pop","Tap or sweep your fingers across the bubbles.");
+        TextView message=label("Fresh bubbles",16,MINT);root.addView(message);
+        BubbleSheet sheet=new BubbleSheet();root.addView(sheet,new LinearLayout.LayoutParams(-1,0,1));
+        boolean landscape=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int columns=landscape?7:4,rows=landscape?3:6,total=rows*columns;final int[] popped={0};
         for(int r=0;r<rows;r++){
             LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER);
             for(int col=0;col<columns;col++){
                 int k=random.nextInt(COLORS.length),color=COLORS[k];
-                FrameLayout cell=new FrameLayout(this);
-                TextView b=label("",24,color);b.setGravity(Gravity.CENTER);b.setBackground(bubbleSurface(color,false));b.setContentDescription("Unpopped "+NAMES[k]+" bubble");b.setClickable(true);b.setFocusable(true);
-                FrameLayout.LayoutParams square=new FrameLayout.LayoutParams(dp(56),dp(56),Gravity.CENTER);cell.addView(b,square);
+                FrameLayout cell=new FrameLayout(this){
+                    @Override protected void onMeasure(int w,int h){
+                        super.onMeasure(w,h);
+                        int size=Math.max(0,Math.min(getMeasuredWidth(),getMeasuredHeight())-dp(6));
+                        if(getChildCount()>0)getChildAt(0).measure(View.MeasureSpec.makeMeasureSpec(size,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(size,View.MeasureSpec.EXACTLY));
+                    }
+                };
+                TextView b=label("",24,color);b.setGravity(Gravity.CENTER);b.setBackground(bubbleSurface(color,false));b.setContentDescription("Unpopped "+NAMES[k]+" bubble");b.setClickable(true);b.setFocusable(true);b.setSoundEffectsEnabled(false);
+                cell.addView(b,new FrameLayout.LayoutParams(dp(56),dp(56),Gravity.CENTER));sheet.bubbles.add(b);
                 b.setOnClickListener(v->{if(!v.isEnabled())return;v.setEnabled(false);pulse(v,.85f+random.nextFloat()*.35f);b.animate().scaleX(.66f).scaleY(.66f).setDuration(90).withEndAction(()->{b.setBackground(bubbleSurface(color,true));b.animate().scaleX(1f).scaleY(1f).setDuration(160).start();}).start();b.setContentDescription("Popped bubble");popped[0]++;message.setText(popped[0]==total?"All popped. Lovely!":popped[0]+" of "+total+" popped");});
-                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(66),1);row.addView(cell,p);
-            }content.addView(row);
+                row.addView(cell,new LinearLayout.LayoutParams(0,-1,1));
+            }sheet.addView(row,new LinearLayout.LayoutParams(-1,0,1));
         }footer("Fresh bubbles",this::bubble);
+    }
+    private final class BubbleSheet extends LinearLayout {
+        final ArrayList<TextView> bubbles=new ArrayList<>();
+        final android.util.SparseArray<PointF> fingers=new android.util.SparseArray<>();
+        final int[] origin=new int[2],position=new int[2];
+        BubbleSheet(){super(MainActivity.this);setOrientation(VERTICAL);setMotionEventSplittingEnabled(false);}
+        @Override public boolean onInterceptTouchEvent(MotionEvent event){return true;}
+        private void popAt(float x,float y){
+            for(TextView b:bubbles){if(!b.isEnabled())continue;b.getLocationInWindow(position);
+                float dx=x+origin[0]-position[0]-b.getWidth()/2f,dy=y+origin[1]-position[1]-b.getHeight()/2f;
+                float radius=Math.min(b.getWidth(),b.getHeight())/2f;
+                if(radius>0&&dx*dx+dy*dy<=radius*radius)b.performClick();
+            }
+        }
+        private void track(int id,float x,float y){
+            PointF prev=fingers.get(id);
+            if(prev==null){fingers.put(id,new PointF(x,y));popAt(x,y);return;}
+            float dx=x-prev.x,dy=y-prev.y;int n=Math.max(1,Math.min(100,(int)Math.ceil(Math.hypot(dx,dy)/Math.max(1,dp(6)))));
+            for(int i=1;i<=n;i++)popAt(prev.x+dx*i/n,prev.y+dy*i/n);
+            prev.set(x,y);
+        }
+        @Override public boolean onTouchEvent(MotionEvent event){
+            getLocationInWindow(origin);int action=event.getActionMasked(),index=event.getActionIndex();
+            if(action==MotionEvent.ACTION_DOWN)fingers.clear();
+            switch(action){
+                case MotionEvent.ACTION_DOWN:case MotionEvent.ACTION_POINTER_DOWN:track(event.getPointerId(index),event.getX(index),event.getY(index));return true;
+                case MotionEvent.ACTION_MOVE:for(int j=0;j<event.getPointerCount();j++){int id=event.getPointerId(j);for(int h=0;h<event.getHistorySize();h++)track(id,event.getHistoricalX(j,h),event.getHistoricalY(j,h));track(id,event.getX(j),event.getY(j));}return true;
+                case MotionEvent.ACTION_POINTER_UP:case MotionEvent.ACTION_UP:track(event.getPointerId(index),event.getX(index),event.getY(index));fingers.remove(event.getPointerId(index));if(action==MotionEvent.ACTION_UP)performClick();return true;
+                case MotionEvent.ACTION_CANCEL:fingers.clear();return true;
+                default:return true;
+            }
+        }
+        @Override public boolean performClick(){super.performClick();return true;}
     }
     private void sort(){
         screen="sort";base("Colour Sort","Drag each piece home, or tap a piece and its matching tray.");
