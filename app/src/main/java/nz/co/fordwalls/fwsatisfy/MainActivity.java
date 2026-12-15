@@ -21,6 +21,7 @@ public class MainActivity extends Activity {
     private LinearLayout root;
     private ZenMachineView zenMachine;
     private WaterView waterView;
+    private DiceTableView diceTable;
     private Runnable exitZenWatch;
     private String screen="home";
     private boolean haptics, sound;
@@ -65,11 +66,11 @@ public class MainActivity extends Activity {
             chimeId=sounds.load(clip.getAbsolutePath(),1);
         }catch(java.io.IOException|RuntimeException e){if(sounds!=null)sounds.release();sounds=null;soundReady=false;}
     }
-    @Override protected void onPause(){if(zenMachine!=null)zenMachine.setHostActive(false);if(waterView!=null)waterView.setHostActive(false);if(sounds!=null)sounds.autoPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();if(zenMachine!=null)zenMachine.setHostActive(true);if(waterView!=null)waterView.setHostActive(true);if(sounds!=null)sounds.autoResume();}
+    @Override protected void onPause(){if(zenMachine!=null)zenMachine.setHostActive(false);if(waterView!=null)waterView.setHostActive(false);if(diceTable!=null)diceTable.setHostActive(false);if(sounds!=null)sounds.autoPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();if(zenMachine!=null)zenMachine.setHostActive(true);if(waterView!=null)waterView.setHostActive(true);if(diceTable!=null)diceTable.setHostActive(true);if(sounds!=null)sounds.autoResume();}
     @Override protected void onDestroy(){if(sounds!=null){sounds.release();sounds=null;}super.onDestroy();}
     private void base(String title,String subtitle){
-        if(zenMachine!=null){zenMachine.setHostActive(false);zenMachine.setKeepScreenOn(false);zenMachine=null;}exitZenWatch=null;if(waterView!=null){waterView.setHostActive(false);waterView=null;}
+        if(zenMachine!=null){zenMachine.setHostActive(false);zenMachine.setKeepScreenOn(false);zenMachine=null;}exitZenWatch=null;if(waterView!=null){waterView.setHostActive(false);waterView=null;}if(diceTable!=null){diceTable.setHostActive(false);diceTable=null;}
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BG);
         root.setOnApplyWindowInsetsListener((v,i)->{
             v.setPadding(dp(20)+i.getSystemWindowInsetLeft(),dp(16)+i.getSystemWindowInsetTop(),dp(20)+i.getSystemWindowInsetRight(),dp(16)+i.getSystemWindowInsetBottom());return i;
@@ -86,16 +87,16 @@ public class MainActivity extends Activity {
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));return content;
     }
-    private void open(String s){switch(s){case "bubble":bubble();break;case "sort":sort();break;case "clean":clean();break;case "water":water();break;case "sand":sand();break;case "zen":zen();break;default:home();}}
+    private void open(String s){switch(s){case "bubble":bubble();break;case "sort":sort();break;case "clean":clean();break;case "water":water();break;case "sand":sand();break;case "zen":zen();break;case "dice":dice();break;default:home();}}
     private void home(){
         screen="home";base("FW Satisfy","A little space to unwind. Play at your own pace.");
         LinearLayout list=scrolling();
-        String[][] items={{"Bubble Pop","Soft colours, little pops","bubble"},{"Colour Sort","Find a home for every shape","sort"},{"Clean Sweep","Brush away the dust","clean"},{"Zen Ripples","Make gentle waves on still water","water"},{"Sand Garden","Rake patterns in soft sand","sand"},{"Zen Machine","Watch a rotating rake create and clear patterns","zen"}};
+        String[][] items={{"Bubble Pop","Soft colours, little pops","bubble"},{"Colour Sort","Find a home for every shape","sort"},{"Clean Sweep","Brush away the dust","clean"},{"Zen Ripples","Make gentle waves on still water","water"},{"Sand Garden","Rake patterns in soft sand","sand"},{"Zen Machine","Watch a rotating rake create and clear patterns","zen"},{"Dice Table","Roll a handful of colourful dice","dice"}};
         for(String[] item:items){
             LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setPadding(dp(18),dp(16),dp(18),dp(16));card.setBackground(bg(PANEL,22));
             LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);card.addView(line);
-            int index=Arrays.asList("bubble","sort","clean","water","sand","zen").indexOf(item[2]);int tone=COLORS[Math.max(0,index)%COLORS.length];
-            TextView art=label(new String[]{"◉","◆","✦","◎","≋","⊙"}[index],30,tone);art.setGravity(Gravity.CENTER);art.setBackground(bg(0xff14283a,18));line.addView(art,new LinearLayout.LayoutParams(dp(56),dp(56)));
+            int index=Arrays.asList("bubble","sort","clean","water","sand","zen","dice").indexOf(item[2]);int tone=COLORS[Math.max(0,index)%COLORS.length];
+            TextView art=label(new String[]{"◉","◆","✦","◎","≋","⊙","⚄"}[index],30,tone);art.setGravity(Gravity.CENTER);art.setBackground(bg(0xff14283a,18));line.addView(art,new LinearLayout.LayoutParams(dp(56),dp(56)));
             LinearLayout copy=new LinearLayout(this);copy.setOrientation(LinearLayout.VERTICAL);copy.setPadding(dp(14),0,0,0);line.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
             TextView name=label(item[0],20,TEXT);name.setTypeface(null,Typeface.BOLD);copy.addView(name);copy.addView(label(item[1],14,MUTED));
             card.setClickable(true);card.setFocusable(true);card.setContentDescription(item[0]+". "+item[1]);card.setOnClickListener(v->open(item[2]));
@@ -103,6 +104,33 @@ public class MainActivity extends Activity {
         }
         footer("Haptics: "+(haptics?"On":"Off"),()->{haptics=!haptics;getPreferences(MODE_PRIVATE).edit().putBoolean("haptics",haptics).apply();home();});
         footer("Sound: "+(sound?"On":"Off"),()->{sound=!sound;getPreferences(MODE_PRIVATE).edit().putBoolean("sound",sound).apply();if(sound){prepareSound();pulse(root);}else if(sounds!=null){sounds.release();sounds=null;soundReady=false;}home();});
+    }
+    private void dice(){
+        screen="dice";base("Dice Table","Tap the table or roll button. No score, just the roll.");
+        android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
+        DiceTableView table=new DiceTableView(this,prefs.getInt("dice_count",2),prefs.getInt("dice_sides",6),prefs.getInt("dice_theme",0));diceTable=table;
+        TextView result=label("",17,MINT);result.setGravity(Gravity.CENTER);result.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);root.addView(result);
+        LinearLayout area=new LinearLayout(this);boolean landscape=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;area.setOrientation(landscape?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);root.addView(area,new LinearLayout.LayoutParams(-1,0,1));
+        area.addView(table,landscape?new LinearLayout.LayoutParams(0,-1,1):new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row=new LinearLayout(this);
+        TextView count=label("",14,TEXT);count.setGravity(Gravity.CENTER);
+        TextView minus=button("−",PANEL,TEXT,()->{table.setCount(table.count()-1);prefs.edit().putInt("dice_count",table.count()).apply();});
+        TextView plus=button("+",PANEL,TEXT,()->{table.setCount(table.count()+1);prefs.edit().putInt("dice_count",table.count()).apply();});
+        zenControl(row,minus);zenControl(row,count);zenControl(row,plus);controls.addView(row);
+        LinearLayout options=new LinearLayout(this);
+        TextView sides=button("",PANEL,TEXT,()->{table.nextSides();prefs.edit().putInt("dice_sides",table.sides()).apply();});
+        TextView theme=button("Style: "+DiceTableView.THEMES[table.theme()],PANEL,TEXT,()->{});
+        theme.setOnClickListener(v->{table.nextTheme();prefs.edit().putInt("dice_theme",table.theme()).apply();theme.setText("Style: "+DiceTableView.THEMES[table.theme()]);});
+        zenControl(options,sides);zenControl(options,theme);controls.addView(options);
+        TextView roll=button("Roll dice",MINT,BG,table::roll);controls.addView(roll,new LinearLayout.LayoutParams(-1,dp(48)));
+        final boolean[] wasRolling={false};
+        table.setChanged(()->{
+            boolean moving=table.rolling();count.setText(table.count()+" dice");sides.setText("D"+table.sides());minus.setEnabled(!moving&&table.count()>1);plus.setEnabled(!moving&&table.count()<6);sides.setEnabled(!moving);roll.setEnabled(!moving);
+            result.setText(moving?"Rolling…":"Total "+table.total()+"  ·  "+table.results());
+            if(wasRolling[0]&&!moving&&table.isShown()&&screen.equals("dice"))pulse(table,.8f);wasRolling[0]=moving;
+        });
+        if(landscape){ScrollView side=new ScrollView(this);side.addView(controls);area.addView(side,new LinearLayout.LayoutParams(dp(250),-1));}else area.addView(controls);
     }
     private void bubble(){
         screen="bubble";base("Bubble Pop","Pop a sheet of soft bubbles. No rush.");
