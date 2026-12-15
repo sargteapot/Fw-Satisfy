@@ -65,7 +65,7 @@ final class ZenMachineView extends View {
     private float radius(int tooth,float a,float turns){
         float base=42+tooth*26;
         if(pattern==1)return base+14f*(float)Math.sin(Math.toRadians(a*3+tooth*14));
-        if(pattern==2)return base+15f*(float)Math.sin(turns*Math.PI*2+tooth*.20);
+        if(pattern==2){float phase=turns%4f;float drift=phase<=2f?phase/2f:2f-phase/2f;return base+32f*drift-16f;}
         return base;
     }
     private static float x(float r,float deg){return CENTER+r*(float)Math.cos(Math.toRadians(deg));}
@@ -89,7 +89,7 @@ final class ZenMachineView extends View {
             groove(x(r0,angle),y(r0,angle),x(r1,next),y(r1,next),2.2f);
         }
         trails.restore();
-        angle=next%360f;revolutions=turns%1f;
+        angle=next%360f;revolutions=turns%4f;
     }
     @Override protected void onDraw(Canvas canvas){
         super.onDraw(canvas);
