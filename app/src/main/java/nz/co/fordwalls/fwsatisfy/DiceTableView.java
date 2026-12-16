@@ -8,7 +8,7 @@ import java.util.Random;
 
 /** An offline dice toy. Final outcomes are sampled independently of animation. */
 final class DiceTableView extends View {
-    static final int[] SIDES={4,6,8,10,12,20};
+    static final int[] SIDES=DiceRoll.SIDES;
     static final String[] THEMES={"Ivory","Ocean","Rose","Jade"};
     private final int[] faceColors={0xfff3e7ce,0xffa9c8ee,0xffefb3b6,0xffa9dac5};
     private final int[] edgeColors={0xffbfa984,0xff527aa6,0xffad6b78,0xff538b7e};
@@ -35,7 +35,7 @@ final class DiceTableView extends View {
     void setChanged(Runnable callback){changed=callback;notifyChanged();}
     int count(){return count;} int sides(){return sides;} int theme(){return theme;}
     boolean rolling(){return start!=0;}
-    int total(){int sum=0;for(int i=0;i<count;i++)sum+=values[i];return sum;}
+    int total(){return DiceRoll.total(values,count);}
     String results(){StringBuilder s=new StringBuilder();for(int i=0;i<count;i++){if(i>0)s.append(" + ");s.append(values[i]);}return s.toString();}
     boolean hasRolled(){return hasRolled;}
     int heldCount(){int n=0;for(int i=0;i<count;i++)if(held[i])n++;return n;}
@@ -46,9 +46,11 @@ final class DiceTableView extends View {
     void setCount(int n){if(rolling())return;count=Math.max(1,Math.min(6,n));reset();}
     void nextSides(){if(rolling())return;int i=0;while(SIDES[i]!=sides)i++;sides=SIDES[(i+1)%SIDES.length];reset();}
     void nextTheme(){theme=(theme+1)%THEMES.length;invalidate();}
-    void roll(){if(rolling()||!active||heldCount()==count)return;for(int i=0;i<count;i++)if(!held[i]){values[i]=1+outcomes.nextInt(sides);shown[i]=1+visuals.nextInt(sides);}start=SystemClock.uptimeMillis();lastTick=start;notifyChanged();invalidate();}
-    private void finishRoll(){start=0;hasRolled=true;System.arraycopy(values,0,shown,0,count);history.addFirst(count+"D"+sides+": "+results()+" = "+total()+(heldCount()>0?" ("+heldCount()+" held)":""));while(history.size()>20)history.removeLast();notifyChanged();}
+    void roll(){if(rolling()||!active||!DiceRoll.sample(outcomes,values,held,count,sides))return;for(int i=0;i<count;i++)if(!held[i])shown[i]=1+visuals.nextInt(sides);start=SystemClock.uptimeMillis();lastTick=start;notifyChanged();invalidate();}
+    private void finishRoll(){if(!rolling())return;start=0;hasRolled=true;System.arraycopy(values,0,shown,0,count);history.addFirst(count+"D"+sides+": "+results()+" = "+total()+(heldCount()>0?" ("+heldCount()+" held)":""));while(history.size()>20)history.removeLast();notifyChanged();}
     void setHostActive(boolean value){active=value;if(!value&&rolling())finishRoll();if(value)invalidate();}
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();setHostActive(hasWindowFocus());}
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);setHostActive(focused);}
     @Override protected void onDetachedFromWindow(){setHostActive(false);super.onDetachedFromWindow();}
     @Override protected void onSizeChanged(int w,int h,int ow,int oh){super.onSizeChanged(w,h,ow,oh);felt=new RadialGradient(w*.45f,h*.42f,Math.max(1,Math.max(w,h)*.78f),new int[]{0xff32675d,0xff183e3a,0xff102b2c},null,Shader.TileMode.CLAMP);}
     @Override protected void onDraw(Canvas c){
