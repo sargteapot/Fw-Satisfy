@@ -31,3 +31,9 @@ Owner suggested a dice simulator. Added seventh activity in source commits 6c3a5
 
 ## Dice and Bubble Pop polish — 15 December 2026
 Initial Dice Table and combined activity CI 49469916348 passed. Source commits 21af496 and 673c502 add selectable held dice after a roll, stationary held faces during selective rerolls, release-all control, all-held guard, bounded 20-entry in-memory session history, and clear ready/rolling/result states. Bubble Pop now fits the available board area with adaptive square bubbles, supports simultaneous touches and interpolated swipe paths, and retains clickable accessible individual bubbles. No new dependencies, permissions, signers or public release. Real-device checks for touch handling, screen sizes, history, all-held guard and background lifecycle are pending. Dice history is not saved between activity visits; shake-to-roll, realistic physics and distinct audio remain future work. Continue balanced development across Clean Sweep, Sand Garden and other activities.
+
+## December maintenance · private testing
+
+[Signed run](https://github.com/sargteapot/Fw-Satisfy/actions/runs/49773709047) produced `0.1.4-alpha` build five. The package, permanent certificate and artifact digest were checked. The current public game remains the earlier release. The Dice Table samples final faces independently of animation. Its deterministic tests cover every supported number of dice and sides, hidden faces, held faces, and the all-held case. Losing focus settles an in-flight roll once.
+
+For device testing, hold one die, roll the others, then switch away during a roll. Check the value of the held die and one history entry after returning. Hold every die, verify no roll occurs, then clear the holds. Leave Zen Machine running for a sustained session and check pause, audio, battery and resumption. Verify Colour Sort, Zen Ripples and Bubble Pop before considering public promotion.
