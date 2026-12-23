@@ -5,7 +5,7 @@
   "name": "FW Satisfy",
   "packageName": "nz.co.fordwalls.fwsatisfy",
   "status": "experimental",
-  "description": "A peaceful collection of offline mini-games: pop bubbles, sort shapes, wipe away dust, make water ripples and rake patterns in sand. Optional gentle sound and haptic feedback. No timers, lives, advertising, accounts or purchases. Early alpha.",
+  "description": "A peaceful collection of offline mini-games: Bubble Pop, Colour Sort, Clean Sweep, Zen Ripples, Sand Garden, Zen Machine and Dice Table. Optional gentle sound and haptic feedback. No timers, lives, advertising, accounts or purchases. Early alpha.",
   "certificateSha256": "e447eecf9a10c19a8c2f9112e5b7323cafcb617651ff41aaf43ffe8a9f60790b",
   "iconPath": "artwork/satisfy.png",
   "categories": [
