@@ -1,1 +1,1 @@
-Public alpha repair: Clean Sweep no longer clears small leftover dust patches automatically. Progress counts actual transparent dust pixels; user must sweep the entire board. Verify tests, pinned certificate and publish using the existing release gate.
+Public alpha repair: restore the original 64×48 completion percentage; keep brushing enabled and preserve remaining dust after reaching 100%. Verify tests and permanent signer, then publish with the existing FW approval gate.

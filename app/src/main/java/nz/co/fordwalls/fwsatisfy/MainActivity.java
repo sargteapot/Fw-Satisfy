@@ -277,14 +277,14 @@ public class MainActivity extends Activity {
     private class SweepView extends View {
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);final TextView status;
         int pointer=-1;float lastX,lastY;Bitmap dust;Canvas dustCanvas;
-        SweepCoverage coverage;int[] sweepPixels;
+        SweepCoverage coverage;
         SweepView(TextView s){super(MainActivity.this);status=s;setContentDescription("Dusty landscape. Swipe to reveal it.");setFocusable(true);}
         @Override protected void onSizeChanged(int w,int h,int ow,int oh){
             super.onSizeChanged(w,h,ow,oh);if(w<=0||h<=0)return;
             float ratio=Math.min(1f,1024f/Math.max(w,h));dust=Bitmap.createBitmap(Math.max(1,(int)(w*ratio)),Math.max(1,(int)(h*ratio)),Bitmap.Config.ARGB_8888);dustCanvas=new Canvas(dust);
             dust.eraseColor(0xff86756a);Random grain=new Random(42);paint.setStyle(Paint.Style.FILL);
             for(int i=0;i<6500;i++){paint.setColor(i%3==0?0xffa09181:0xff79695f);dustCanvas.drawCircle(grain.nextFloat()*dust.getWidth(),grain.nextFloat()*dust.getHeight(),.5f+grain.nextFloat()*2.5f,paint);}
-            coverage=new SweepCoverage(dust.getWidth(),dust.getHeight());sweepPixels=new int[dust.getWidth()*dust.getHeight()];status.setText("Reveal the hidden landscape.");
+            coverage=new SweepCoverage();status.setText("Reveal the hidden landscape.");
         }
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
@@ -299,23 +299,13 @@ public class MainActivity extends Activity {
         }
         void landscape(Canvas c,float w,float h,int color,float[] xy){Path p=new Path();p.moveTo(0,h);for(int i=0;i<xy.length;i+=2)p.lineTo(xy[i]*w,xy[i+1]*h);p.lineTo(w,h);p.close();paint.setColor(color);c.drawPath(p,paint);}
         void brush(float ax,float ay,float bx,float by){
-            if(dustCanvas==null||coverage==null||sweepPixels==null||getWidth()==0||getHeight()==0||coverage.isComplete())return;
+            if(dustCanvas==null||coverage==null||getWidth()==0||getHeight()==0)return;
             float radius=Math.min(dp(30),Math.min(getWidth(),getHeight())*.22f),sx=dust.getWidth()/(float)getWidth(),sy=dust.getHeight()/(float)getHeight();
             dustCanvas.save();dustCanvas.scale(sx,sy);paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(radius*2);dustCanvas.drawLine(ax,ay,bx,by,paint);dustCanvas.drawCircle(bx,by,radius,paint);paint.setXfermode(null);dustCanvas.restore();
-            // Count the actual alpha-zero pixels changed by this brush stroke, not a coarse
-            // sample grid. Include extra pixels around the scaled bounds for antialiasing.
-            int left=Math.max(0,(int)Math.floor((Math.min(ax,bx)-radius)*sx)-2);
-            int top=Math.max(0,(int)Math.floor((Math.min(ay,by)-radius)*sy)-2);
-            int right=Math.min(dust.getWidth(),(int)Math.ceil((Math.max(ax,bx)+radius)*sx)+2);
-            int bottom=Math.min(dust.getHeight(),(int)Math.ceil((Math.max(ay,by)+radius)*sy)+2);
-            if(right>left&&bottom>top){
-                int width=right-left,height=bottom-top;
-                dust.getPixels(sweepPixels,0,width,left,top,width,height);
-                coverage.update(left,top,width,height,sweepPixels);
-            }
-            // Never erase the entire bitmap to finish the sweep: only touch strokes remove dust.
-            if(coverage.isComplete())status.setText("100% revealed. Spotless!");
-            else status.setText(coverage.percent()+"% revealed");
+            // The original sampling threshold is for display only. Never clear the bitmap
+            // or disable the brush when it reaches 100%; leftover dust is still brushable.
+            coverage.recordStroke(ax,ay,bx,by,radius,getWidth(),getHeight());
+            status.setText(coverage.percent()+"% revealed");
             invalidate();
         }
         @Override public boolean onTouchEvent(MotionEvent e){switch(e.getActionMasked()){

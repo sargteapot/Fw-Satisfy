@@ -1,34 +1,23 @@
 package nz.co.fordwalls.fwsatisfy;
 
-import java.util.BitSet;
-
-/** Exact progress for a dust bitmap whose opacity can only decrease during brushing. */
+/** Original 64 x 48 coverage metric, independent of the dust bitmap and brush availability. */
 final class SweepCoverage {
-    private final int bitmapWidth, bitmapHeight, total;
-    private final BitSet cleared;
-    private int remaining;
+    static final int ROWS=64,COLS=48,TOTAL=ROWS*COLS;
+    private final boolean[][] cleared=new boolean[ROWS][COLS];
+    private int count;
 
-    SweepCoverage(int width,int height){
-        if(width<=0||height<=0)throw new IllegalArgumentException("Invalid dust dimensions");
-        bitmapWidth=width;bitmapHeight=height;total=Math.multiplyExact(width,height);
-        cleared=new BitSet(total);remaining=total;
-    }
-
-    /** Read the packed ARGB pixels of a changed rectangle, counting each fully clear pixel once. */
-    void update(int left,int top,int width,int height,int[] pixels){
-        if(left<0||top<0||width<=0||height<=0||left>bitmapWidth-width||top>bitmapHeight-height||pixels.length<width*height)
-            throw new IllegalArgumentException("Invalid dust region");
-        for(int y=0;y<height;y++){
-            int pixel=y*width,index=(top+y)*bitmapWidth+left;
-            for(int x=0;x<width;x++,pixel++,index++){
-                if((pixels[pixel]>>>24)==0&&!cleared.get(index)){
-                    cleared.set(index);remaining--;
-                }
-            }
+    /** Only records sampled progress; the caller always performs the actual brush stroke. */
+    void recordStroke(float ax,float ay,float bx,float by,float radius,int width,int height){
+        if(count==TOTAL||width<=0||height<=0)return;
+        float dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy;
+        for(int y=0;y<ROWS;y++)for(int x=0;x<COLS;x++)if(!cleared[y][x]){
+            float px=(x+.5f)*width/48f,py=(y+.5f)*height/64f;
+            float t=len==0?0:Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/len));
+            float ex=px-ax-t*dx,ey=py-ay-t*dy;
+            if(ex*ex+ey*ey<=radius*radius){cleared[y][x]=true;count++;}
         }
     }
 
-    int remaining(){return remaining;}
-    int percent(){return (int)((total-remaining)*100L/total);}
-    boolean isComplete(){return remaining==0;}
+    int percent(){return count*100/TOTAL;}
+    int sampledCount(){return count;}
 }

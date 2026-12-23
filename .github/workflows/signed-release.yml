@@ -105,5 +105,5 @@ jobs:
           apk="FW-Satisfy-$CODE.apk"
           test -s "$apk"
           sha256sum -c "$apk.sha256"
-          gh release create "v$VERSION" "$apk" "$apk.sha256" --repo "$REPO" --target "$GITHUB_SHA" --prerelease --title "FW Satisfy $VERSION" --notes "Clean Sweep: no automatic dust removal near completion; progress counts the actual cleared pixels. Dice Table and Zen Machine remain included."
+          gh release create "v$VERSION" "$apk" "$apk.sha256" --repo "$REPO" --target "$GITHUB_SHA" --prerelease --title "FW Satisfy $VERSION" --notes "Clean Sweep: original completion percentage restored. Reaching 100% never clears leftover dust or disables brushing. Dice Table and Zen Machine remain included."
           gh release view "v$VERSION" --repo "$REPO" --json tagName,isDraft,isPrerelease,assets,url
