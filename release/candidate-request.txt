@@ -1,4 +1,1 @@
-Owner-approved public alpha update (23 December 2026 NZDT).
-Build, test, verify permanent signer, and publish Dice Table, Zen Machine and the balanced activity improvements.
-Source checkpoint 152df07285f85b37ba29bad193cfa5019a392ea8; publishing workflow checkpoint 0257df936746cbab25c7d3ee014a4fa85d2c9b48.
-Physical-device acceptance remains pending; preserve alpha status and previous release.
+Public alpha repair: Clean Sweep no longer clears small leftover dust patches automatically. Progress counts actual transparent dust pixels; user must sweep the entire board. Verify tests, pinned certificate and publish using the existing release gate.
