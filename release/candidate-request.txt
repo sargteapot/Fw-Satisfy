@@ -1,3 +1,4 @@
-Request a private signed maintenance candidate with deterministic dice tests and focus recovery.
-Check hold, pause, resume and long Zen sessions on a test device before promotion.
-No automatic publication.
+Owner-approved public alpha update (23 December 2026 NZDT).
+Build, test, verify permanent signer, and publish Dice Table, Zen Machine and the balanced activity improvements.
+Source checkpoint 152df07285f85b37ba29bad193cfa5019a392ea8; publishing workflow checkpoint 0257df936746cbab25c7d3ee014a4fa85d2c9b48.
+Physical-device acceptance remains pending; preserve alpha status and previous release.
