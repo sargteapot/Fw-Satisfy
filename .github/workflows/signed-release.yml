@@ -15,6 +15,9 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.version.outputs.code }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,9 +30,12 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Version
+        id: version
         run: |
           echo "CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
           echo "VERSION=0.1.$((GITHUB_RUN_NUMBER - 1))-alpha" >> "$GITHUB_ENV"
+          echo "code=$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "version=0.1.$((GITHUB_RUN_NUMBER - 1))-alpha" >> "$GITHUB_OUTPUT"
       - name: Locate Android SDK and build tools
         shell: bash
         run: |
@@ -54,7 +60,7 @@ jobs:
           set -euo pipefail
           umask 077
           test -n "$KEYSTORE"; test -n "$PASSWORD"
-          [[ "$PIN" =~ ^[a-f0-9]{64}$ ]]
+          test "$PIN" = 'e447eecf9a10c19a8c2f9112e5b7323cafcb617651ff41aaf43ffe8a9f60790b'
           key="$RUNNER_TEMP/fw-satisfy.p12"
           trap 'rm -f "$key"' EXIT
           printf '%s' "$KEYSTORE" | base64 --decode > "$key"
@@ -76,3 +82,28 @@ jobs:
           name: signed-satisfy-candidate
           path: ${{ runner.temp }}/fw-satisfy/
           if-no-files-found: error
+  publish-approved:
+    needs: release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[owner approved release]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-satisfy-candidate
+      - name: Publish immutable verified candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CODE: ${{ needs.release.outputs.code }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$CODE" =~ ^[0-9]+$ ]]
+          [[ "$VERSION" =~ ^0\.1\.[0-9]+-alpha$ ]]
+          apk="FW-Satisfy-$CODE.apk"
+          test -s "$apk"
+          sha256sum -c "$apk.sha256"
+          gh release create "v$VERSION" "$apk" "$apk.sha256" --repo "$REPO" --target "$GITHUB_SHA" --prerelease --title "FW Satisfy $VERSION" --notes "Dice Table with selective rerolls and history, Zen Machine and improvements to the other relaxing activities."
+          gh release view "v$VERSION" --repo "$REPO" --json tagName,isDraft,isPrerelease,assets,url
